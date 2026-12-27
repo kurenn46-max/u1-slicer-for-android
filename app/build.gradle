@@ -47,6 +47,15 @@ android {
             versionNameSuffix "-GENESIS-QA4"
             signingConfig signingConfigs.debug
         }
+        // Po-chan Purin: A1 mini slice-only test build. Coexists with QA4
+        // and the stable app; never overwrites either.
+        pochan {
+            initWith debug
+            applicationIdSuffix ".pochanpurin"
+            versionNameSuffix "-POCHAN-PURIN"
+            buildConfigField "boolean", "POCHAN_TEST_MODE", "true"
+            signingConfig signingConfigs.debug
+        }
     }
 
     testOptions {
