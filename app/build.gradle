@@ -172,16 +172,20 @@ dependencies {
 // push workflow files (403), so build the pochan variant alongside debug
 // and copy its APK into the debug output dir for the same artifact.
 // Remove once .github/workflows/pochan-purin.yml exists.
-tasks.register('copyPochanPurinApk', Copy) {
-    dependsOn 'assemblePochan'
-    from layout.buildDirectory.dir('outputs/apk/pochan')
-    include '*.apk'
-    into layout.buildDirectory.dir('outputs/apk/debug')
-    rename { 'pochan-purin.apk' }
-}
 // AGP variant tasks are created after evaluation, so hook by name lazily.
 tasks.configureEach { t ->
     if (t.name == 'assembleDebug') {
-        t.finalizedBy 'copyPochanPurinApk'
+        t.dependsOn 'assemblePochan'
+        t.doLast {
+            def src = layout.buildDirectory.file('outputs/apk/pochan/app-pochan.apk').get().asFile
+            def dst = layout.buildDirectory.file('outputs/apk/debug/pochan-purin.apk').get().asFile
+            if (!src.exists()) {
+                throw new GradleException("Po-chan Purin APK not found: ${src}")
+            }
+            dst.parentFile.mkdirs()
+            java.nio.file.Files.copy(src.toPath(), dst.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            println "Po-chan Purin APK copied to ${dst} (${dst.length()} bytes)"
+        }
     }
 }
