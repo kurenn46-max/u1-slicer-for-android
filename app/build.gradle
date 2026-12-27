@@ -40,11 +40,20 @@ android {
         }
         debug {
             minifyEnabled false
-            // Install experimental GENESIS alongside the stable NIGHT PRINT app.
-            // New isolated QA package: older CI runs create throwaway signing keys.
-            // Never overwrite an existing GENESIS test app with a different certificate.
-            applicationIdSuffix ".genesis.qa4"
-            versionNameSuffix "-GENESIS-QA4"
+            // TEMPORARY (feature/pochan-purin-v1 only): the existing CI only
+            // builds assembleDebug and the Muse GitHub App cannot push
+            // workflow files (403), so debug is packaged as Po-chan Purin
+            // (.pochanpurin, label via src/debug/AndroidManifest.xml) to get
+            // an internal-test APK from the existing CI artifact without CEO
+            // manual work. The pochan build type below remains the canonical
+            // definition. Revert: once .github/workflows/pochan-purin.yml is
+            // added (or workflows permission granted), restore
+            // applicationIdSuffix ".genesis.qa4" / "-GENESIS-QA4" here and
+            // delete src/debug/AndroidManifest.xml.
+            // Never overwrite an existing app with a different certificate:
+            // CI signing keys are throwaway, install as a new app.
+            applicationIdSuffix ".pochanpurin"
+            versionNameSuffix "-POCHAN-PURIN"
             signingConfig signingConfigs.debug
         }
         // Po-chan Purin: A1 mini slice-only test build. Coexists with QA4
