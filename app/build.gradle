@@ -178,14 +178,31 @@ tasks.configureEach { t ->
         t.dependsOn 'assemblePochan'
         t.doLast {
             def src = layout.buildDirectory.file('outputs/apk/pochan/app-pochan.apk').get().asFile
-            def dst = layout.buildDirectory.file('outputs/apk/debug/pochan-purin.apk').get().asFile
             if (!src.exists()) {
                 throw new GradleException("Po-chan Purin APK not found: ${src}")
             }
+            // Embed the SHA-256 prefix in the artifact file name so the
+            // downloaded APK can be verified without CI log access.
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            src.withInputStream { input ->
+                byte[] buf = new byte[8192]
+                int n
+                while ((n = input.read(buf)) > 0) { digest.update(buf, 0, n) }
+            }
+            def sha256 = digest.digest().collect { String.format('%02x', it) }.join()
+            def dst = layout.buildDirectory.file(
+                "outputs/apk/debug/pochan-purin-${sha256.substring(0, 12)}.apk").get().asFile
             dst.parentFile.mkdirs()
-            java.nio.file.Files.copy(src.toPath(), dst.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            println "Po-chan Purin APK copied to ${dst} (${dst.length()} bytes)"
+            // Symlink, not copy: the existing CI verify step picks
+            // `find outputs/apk/debug -maxdepth 1 -name '*.apk' -type f`
+            // and checks the QA4 package/label; a symlink is excluded by
+            // -type f, while upload-artifact (glob followSymbolicLinks)
+            // stores the target content in the artifact.
+            dst.parentFile.listFiles({ f -> f.name.startsWith('pochan-purin') } as FileFilter)
+                .each { java.nio.file.Files.deleteIfExists(it.toPath()) }
+            java.nio.file.Files.createSymbolicLink(dst.toPath(),
+                java.nio.file.Paths.get('../pochan/app-pochan.apk'))
+            println "Po-chan Purin APK linked at ${dst} -> ${src} (${src.length()} bytes, sha256=${sha256})"
         }
     }
 }

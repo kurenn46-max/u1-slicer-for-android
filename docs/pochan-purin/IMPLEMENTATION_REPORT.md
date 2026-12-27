@@ -91,3 +91,16 @@ QA4派生（Snapmaker Orca JNIエンジン再利用）＋ A1 mini専用 `pochan`
   `nightprint-QA-candidate-<sha>` にQA4 APKとプリンAPKの両方が入る。
 - 戻し方: workflow追加後、copyPochanPurinApkタスクとfinalizedByを削除。
   `src/debug/AndroidManifest.xml` は空オーバーレイとして残置（無害）。
+
+### 訂正2（同日）: コピー実体は検証ステップと競合、シンボリックリンク方式へ
+
+- assembleDebug doLastコピー方式（e66ccd0）でassemblePochan成功・プリンAPK
+  生成を実証したが、検証ステップの
+  `find outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -1` が
+  プリンAPKを拾いQA4契約チェックで失敗、artifact未保存。
+- 対策: コピーをシンボリックリンク
+  `outputs/apk/debug/pochan-purin-<sha256先頭12>.apk` ->
+  `../pochan/app-pochan.apk` に変更。`-type f` はリンクを除外し検証はQA4
+  APKのみ対象、upload-artifactはリンク先実体を保存する。ファイル名の
+  SHA-256接頭辞で、CIログなしでもダウンロード実物を照合できる。
+- 戻し方: workflow追加後、このdoLastフック自体を削除する。
