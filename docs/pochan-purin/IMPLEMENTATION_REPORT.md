@@ -78,3 +78,16 @@ QA4派生（Snapmaker Orca JNIエンジン再利用）＋ A1 mini専用 `pochan`
 - 戻し方: workflow追加または権限付与後、debug の suffix を
   `.genesis.qa4` / `-GENESIS-QA4` に戻し `src/debug/AndroidManifest.xml` を削除する。
 - 署名はCI使い捨て鍵の可能性があり、既存QA4への上書きは不可。新規インストール前提。
+
+### 訂正（同日）: debugプリン化はCI契約で失敗、コピー方式へ
+
+- debugを `.pochanpurin` 化したCI run 52090908055 は失敗。既存CI
+  `nightprint-trial-check.yml` がAPKのパッケージ
+  `com.u1.slicer.orca.genesis.qa4` とラベル `NIGHT PRINT GENESIS QA4` を
+  検証するため。
+- 対策: debugはQA4に戻し、`assembleDebug` の finalizedBy で
+  `copyPochanPurinApk`（assemblePochan実行＋APKを
+  `outputs/apk/debug/pochan-purin.apk` へコピー）を追加。既存CI artifact
+  `nightprint-QA-candidate-<sha>` にQA4 APKとプリンAPKの両方が入る。
+- 戻し方: workflow追加後、copyPochanPurinApkタスクとfinalizedByを削除。
+  `src/debug/AndroidManifest.xml` は空オーバーレイとして残置（無害）。

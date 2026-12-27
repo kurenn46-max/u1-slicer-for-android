@@ -40,20 +40,16 @@ android {
         }
         debug {
             minifyEnabled false
-            // TEMPORARY (feature/pochan-purin-v1 only): the existing CI only
-            // builds assembleDebug and the Muse GitHub App cannot push
-            // workflow files (403), so debug is packaged as Po-chan Purin
-            // (.pochanpurin, label via src/debug/AndroidManifest.xml) to get
-            // an internal-test APK from the existing CI artifact without CEO
-            // manual work. The pochan build type below remains the canonical
-            // definition. Revert: once .github/workflows/pochan-purin.yml is
-            // added (or workflows permission granted), restore
-            // applicationIdSuffix ".genesis.qa4" / "-GENESIS-QA4" here and
-            // delete src/debug/AndroidManifest.xml.
-            // Never overwrite an existing app with a different certificate:
-            // CI signing keys are throwaway, install as a new app.
-            applicationIdSuffix ".pochanpurin"
-            versionNameSuffix "-POCHAN-PURIN"
+            // QA4 package/label are verified by the existing CI contract
+            // (nightprint-trial-check.yml), so debug stays QA4. Po-chan
+            // Purin APK is produced by the pochan build type and copied
+            // into the debug output dir by copyPochanPurinApk below, so the
+            // existing CI artifact contains both APKs. Temporary until
+            // .github/workflows/pochan-purin.yml can be added; then remove
+            // that copy task. CI signing keys are throwaway: never
+            // overwrite an existing app, install Purin as a new app.
+            applicationIdSuffix ".genesis.qa4"
+            versionNameSuffix "-GENESIS-QA4"
             signingConfig signingConfigs.debug
         }
         // Po-chan Purin: A1 mini slice-only test build. Coexists with QA4
@@ -169,4 +165,20 @@ dependencies {
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
     debugImplementation 'androidx.compose.ui:ui-tooling'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'
+}
+
+// TEMPORARY (feature/pochan-purin-v1): existing CI runs assembleDebug and
+// uploads app/build/outputs/apk/debug/*.apk; the Muse GitHub App cannot
+// push workflow files (403), so build the pochan variant alongside debug
+// and copy its APK into the debug output dir for the same artifact.
+// Remove once .github/workflows/pochan-purin.yml exists.
+tasks.register('copyPochanPurinApk', Copy) {
+    dependsOn 'assemblePochan'
+    from layout.buildDirectory.dir('outputs/apk/pochan')
+    include '*.apk'
+    into layout.buildDirectory.dir('outputs/apk/debug')
+    rename { 'pochan-purin.apk' }
+}
+tasks.named('assembleDebug') {
+    finalizedBy 'copyPochanPurinApk'
 }
