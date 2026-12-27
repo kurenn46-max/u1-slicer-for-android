@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Po-chan test build overlay.
+  The full slicer UI (with print/upload paths) is not exported in this
+  build; the only entry point is the slice-only PochanTestActivity.
+  Slicing still reuses the same Snapmaker Orca JNI engine and ViewModel.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:label="ポーちゃんプリン"
+        tools:replace="android:label">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            tools:replace="android:exported" />
+
+        <activity
+            android:name=".PochanTestActivity"
+            android:exported="true"
+            android:label="ポーちゃんプリン">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

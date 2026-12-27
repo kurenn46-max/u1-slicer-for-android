@@ -113,6 +113,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Po-chan Purin: slice-only deep link entry point.
+             No print/upload/printer action exists in this activity. -->
+        <activity
+            android:name=".PochanTestActivity"
+            android:exported="true"
+            android:label="ポーちゃんプリン"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.U1Slicer">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pochan-purin" android:host="slice" />
+                <data android:scheme="nightprint-pochan" android:host="slice" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".LongOpService"
             android:foregroundServiceType="specialUse"

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Intentionally empty: debug stays QA4 (CI contract). Po-chan Purin
+     label/entry overrides live in src/pochan/AndroidManifest.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
