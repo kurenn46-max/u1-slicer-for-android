@@ -73,6 +73,36 @@ class PochanTestLinkTest {
         }
     }
 
+    @Test fun parsesPastedLinkWithSurroundingText() {
+        val pasted = "これ開いて " + link().replace("nightprint-pochan://", "pochan-purin://") + " よろしく"
+        val r = PochanTestLink.parsePasted(pasted)
+        assertEquals("https://example.com/job.npjob", r.url)
+        assertEquals(sha, r.sha256)
+    }
+
+    @Test fun parsesBarePastedLink() {
+        val r = PochanTestLink.parsePasted("  " + link() + "\n")
+        assertEquals("Test Job", r.name)
+    }
+
+    @Test fun rejectsPastedTextWithoutLink() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PochanTestLink.parsePasted("リンクなし")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PochanTestLink.parsePasted("   ")
+        }
+    }
+
+    @Test fun pastedLinkKeepsSameValidation() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PochanTestLink.parsePasted(link(mode = "print"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PochanTestLink.parsePasted(link(url = "http://example.com/job.npjob"))
+        }
+    }
+
     @Test fun verifiesPackageHash() {
         val file = File.createTempFile("pochan-test-", ".npjob").apply {
             writeBytes("hello".toByteArray()); deleteOnExit()

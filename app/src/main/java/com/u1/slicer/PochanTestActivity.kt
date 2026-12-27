@@ -1,14 +1,19 @@
 package com.u1.slicer
 
+import android.content.ClipboardManager
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,25 +82,61 @@ class PochanTestActivity : ComponentActivity() {
     private var reportFile by mutableStateOf<File?>(null)
     private var gcodeFile by mutableStateOf<File?>(null)
     private var started by mutableStateOf(false)
+    private var pastedLink by mutableStateOf("")
+    private var localPackage by mutableStateOf<File?>(null)
+    private var localName by mutableStateOf<String?>(null)
+    private var localSha256 by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val raw = intent?.dataString
-        request = try {
-            requireNotNull(raw) { "リンクがありません" }
-            PochanTestLink.parse(raw).also {
-                status = "内容を確認して「テスト実行」を押してください。印刷はしません。"
-            }
-        } catch (e: Exception) {
-            status = "リンクが不正です: ${e.message}"
-            null
-        }
+        handleIntent(intent)
         setContent { PochanTestScreen() }
+    }
+
+    // singleTask: a deep link tapped while this screen is already open
+    // arrives here instead of onCreate. Without this the old (empty)
+    // state stayed on screen and the link looked ignored.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val raw = intent?.dataString
+        if (raw.isNullOrBlank()) {
+            if (request == null && localPackage == null) {
+                status = "リンクがありません。ポーちゃんのリンクをタップするか、" +
+                    "下に貼り付けてください。NPJOBファイルも選べます。"
+            }
+            return
+        }
+        applyLink(raw)
+    }
+
+    private fun applyLink(raw: String) {
+        try {
+            request = PochanTestLink.parsePasted(raw)
+            localPackage = null
+            localName = null
+            localSha256 = null
+            started = false
+            reportJson = null
+            reportFile = null
+            gcodeFile = null
+            status = "内容を確認して「テスト実行」を押してください。印刷はしません。"
+        } catch (e: Exception) {
+            request = null
+            status = "リンクが不正です: ${e.message}"
+        }
     }
 
     @Composable
     private fun PochanTestScreen() {
         val sliceState by viewModel.state.collectAsState()
+        val filePicker = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri -> if (uri != null) acceptLocalPackage(uri) }
         MaterialTheme {
             Surface(modifier = Modifier.fillMaxSize()) {
                 Column(
@@ -112,7 +154,45 @@ class PochanTestActivity : ComponentActivity() {
                         Text("SHA-256: ${req.sha256Short}…")
                         Text("モード: ${req.mode}")
                     }
+                    localName?.let { Text("ファイル: $it") }
                     Text(status)
+                    OutlinedTextField(
+                        value = pastedLink,
+                        onValueChange = { pastedLink = it },
+                        label = { Text("ポーちゃんのリンクを貼り付け") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(onClick = {
+                            val clip = (getSystemService(Context.CLIPBOARD_SERVICE)
+                                as? ClipboardManager)?.primaryClip
+                            val text = clip?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)?.coerceToText(this@PochanTestActivity)
+                                ?.toString()
+                            if (text.isNullOrBlank()) {
+                                status = "クリップボードにリンクがありません。" +
+                                    "チャットでリンクを長押しコピーしてから押してください。"
+                            } else {
+                                pastedLink = text
+                                applyLink(text)
+                            }
+                        }) { Text("コピーしたリンクを使う") }
+                        OutlinedButton(onClick = {
+                            if (pastedLink.isBlank()) {
+                                status = "リンクを貼り付けてから押してください。"
+                            } else {
+                                applyLink(pastedLink)
+                            }
+                        }) { Text("貼り付けたリンクを読み込む") }
+                    }
+                    OutlinedButton(onClick = {
+                        filePicker.launch(arrayOf("*/*"))
+                    }) { Text("NPJOBファイルを選ぶ") }
                     when (val s = sliceState) {
                         is SlicerViewModel.SlicerState.Slicing ->
                             Text("スライス中: ${s.progress}% ${s.stage}")
@@ -131,7 +211,7 @@ class PochanTestActivity : ComponentActivity() {
                     ) {
                         Button(
                             onClick = { execute() },
-                            enabled = request != null && !started
+                            enabled = (request != null || localPackage != null) && !started
                         ) { Text("テスト実行（印刷しない）") }
                         OutlinedButton(onClick = { finish() }) { Text("やめる") }
                     }
@@ -152,14 +232,23 @@ class PochanTestActivity : ComponentActivity() {
     }
 
     private fun execute() {
-        val req = request ?: return
+        val local = localPackage
+        val req = request ?: local?.let {
+            // Local file: hash is computed from the file itself for the
+            // report; there is no download URL to verify against.
+            PochanTestLink.Request(
+                url = "https://local-file.invalid/",
+                sha256 = localSha256 ?: PochanTestLink.sha256Hex(it),
+                name = localName ?: it.name
+            )
+        } ?: return
         if (started) return
         started = true
-        status = "ダウンロード中…"
+        status = if (local != null) "ファイルを読込中…" else "ダウンロード中…"
         lifecycleScope.launch {
             try {
                 val job = withContext(Dispatchers.IO) {
-                    val pkg = downloadVerified(req)
+                    val pkg = local ?: downloadVerified(req)
                     pkg.inputStream().use {
                         NightPrintJobPackage.unpack(it, File(cacheDir, "nightprint_jobs"))
                     }
@@ -238,6 +327,55 @@ class PochanTestActivity : ComponentActivity() {
         gcodeFile = gcodeCopy
         status = "判定: ${result.verdict}" +
             if (result.holdReasons.isEmpty()) "" else "\n" + result.holdReasons.joinToString("\n")
+    }
+
+    /** Copy a CEO-picked NPJOB into cache with the same 50 MB cap. */
+    private fun acceptLocalPackage(uri: Uri) {
+        lifecycleScope.launch {
+            try {
+                val (file, name, sha) = withContext(Dispatchers.IO) {
+                    var display = "job.npjob"
+                    contentResolver.query(uri, null, null, null, null)?.use { c ->
+                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && c.moveToFirst()) {
+                            c.getString(idx)?.let { display = it }
+                        }
+                    }
+                    val target = File(cacheDir, "pochan_local_package.npjob")
+                    val input = contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("ファイルを開けません")
+                    input.use { ins ->
+                        target.outputStream().use { out ->
+                            val buffer = ByteArray(8192)
+                            var total = 0L
+                            while (true) {
+                                val n = ins.read(buffer)
+                                if (n < 0) break
+                                total += n
+                                require(total <= PochanTestLink.MAX_PACKAGE_BYTES) {
+                                    "Package exceeds 50 MB limit"
+                                }
+                                out.write(buffer, 0, n)
+                            }
+                        }
+                    }
+                    require(target.length() > 0) { "ファイルが空です" }
+                    Triple(target, display, PochanTestLink.sha256Hex(target))
+                }
+                localPackage = file
+                localName = name
+                localSha256 = sha
+                request = null
+                started = false
+                reportJson = null
+                reportFile = null
+                gcodeFile = null
+                status = "ファイルを受け付けました。内容を確認して「テスト実行」を" +
+                    "押してください。印刷はしません。"
+            } catch (e: Exception) {
+                status = "ファイルを受け付けられません: ${e.message}"
+            }
+        }
     }
 
     /** https-only download, manual redirects re-validated, size + hash checked. */

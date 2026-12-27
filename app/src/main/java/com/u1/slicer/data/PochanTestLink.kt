@@ -81,6 +81,24 @@ object PochanTestLink {
         return Request(url = url, sha256 = sha, name = name, mode = mode)
     }
 
+    /**
+     * Parse a link pasted by the CEO (chat apps may not deliver custom
+     * schemes). Accepts the bare link or surrounding text containing one
+     * pochan-purin:// / nightprint-pochan:// link; the extracted link goes
+     * through the exact same validation as a deep link.
+     */
+    fun parsePasted(text: String): Request {
+        val trimmed = text.trim()
+        require(trimmed.isNotEmpty()) { "リンクを貼り付けてください" }
+        val start = listOf("$SCHEME://", "$LEGACY_SCHEME://")
+            .map { trimmed.indexOf(it) }.filter { it >= 0 }.minOrNull()
+            ?: throw IllegalArgumentException("pochan-purin:// のリンクが見つかりません")
+        val candidate = trimmed.substring(start)
+            .takeWhile { !it.isWhitespace() }
+            .trimEnd(')', ']', '}', '>', '"', '\'', '。', '、')
+        return parse(candidate)
+    }
+
     /** Reject anything that is not a plain https URL. Used for redirects too. */
     fun requireHttpsUrl(url: String) {
         val uri = try {
