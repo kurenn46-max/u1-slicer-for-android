@@ -179,6 +179,9 @@ tasks.register('copyPochanPurinApk', Copy) {
     into layout.buildDirectory.dir('outputs/apk/debug')
     rename { 'pochan-purin.apk' }
 }
-tasks.named('assembleDebug') {
-    finalizedBy 'copyPochanPurinApk'
+// AGP variant tasks are created after evaluation, so hook by name lazily.
+tasks.configureEach { t ->
+    if (t.name == 'assembleDebug') {
+        t.finalizedBy 'copyPochanPurinApk'
+    }
 }
